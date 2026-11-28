@@ -102,7 +102,7 @@ export default async function SuperAdminOverviewPage({
                 {isRtl ? 'سپر ایڈمنسٹریٹر' : 'Single Super Admin'}
               </span>
               <span className="text-xs text-primary-foreground/70">
-                {process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || 'nizamiq001@gmail.com'}
+                {isRtl ? 'حساب مجاز' : 'Authorized account'}
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">

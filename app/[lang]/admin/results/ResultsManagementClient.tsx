@@ -77,13 +77,14 @@ export default function ResultsManagementClient({
 
       if (error) throw error
 
-      setResults(data || [])
+      setResults((data as any) || [])
 
       // Calculate stats
-      const total = data?.length || 0
-      const passed = data?.filter((r) => r.is_pass).length || 0
+      const items: any[] = (data as any) || []
+      const total = items.length
+      const passed = items.filter((r) => r.is_pass).length
       const failed = total - passed
-      const avgPercentage = total > 0 ? data.reduce((sum, r) => sum + Number(r.percentage), 0) / total : 0
+      const avgPercentage = total > 0 ? items.reduce((sum, r) => sum + Number(r.percentage || 0), 0) / total : 0
 
       setStats({ total, passed, failed, avgPercentage })
     } catch (error: any) {
@@ -171,7 +172,7 @@ export default function ResultsManagementClient({
         <CardContent>
           <div className="grid md:grid-cols-3 gap-4">
             <div className="space-y-2">
-              <Select value={selectedExam} onValueChange={setSelectedExam}>
+              <Select value={selectedExam} onValueChange={(v) => setSelectedExam(v || '')}>
                 <SelectTrigger>
                   <SelectValue placeholder={isRtl ? 'امتحان منتخب کریں' : 'Select exam'} />
                 </SelectTrigger>
@@ -186,7 +187,7 @@ export default function ResultsManagementClient({
             </div>
 
             <div className="space-y-2">
-              <Select value={selectedClass} onValueChange={setSelectedClass}>
+              <Select value={selectedClass} onValueChange={(v) => setSelectedClass(v || '')}>
                 <SelectTrigger>
                   <SelectValue placeholder={isRtl ? 'کلاس منتخب کریں' : 'Select class'} />
                 </SelectTrigger>

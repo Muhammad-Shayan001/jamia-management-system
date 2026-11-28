@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import { AttendanceAnalytics } from './AttendanceAnalytics'
 
@@ -9,45 +10,27 @@ export default async function AdminAttendancePage({ params }: { params: Promise<
   const { data: user } = await supabase.auth.getUser()
   if (!user.user) redirect(`/${lang}/login`)
 
-  const { data: profile } = await supabase
+  const adminClient = createAdminClient()
+
+  const { data: profile } = await (adminClient
     .from('profiles')
     .select('institution_id')
     .eq('id', user.user.id)
-    .single()
+    .single()) as any
 
-  if (!profile?.institution_id) {
-    return <div className="p-8 text-center text-red-500">No institution assigned.</div>
-  }
+  const institutionId = profile?.institution_id || ''
 
   // Fetch student attendance
-  const { data: studentAttendance } = await supabase
-    .from('attendance')
+  const { data: studentAttendance } = await (adminClient
+    .from('attendance') as any)
     .select(`
       *,
       students ( name_en, name_ur, admission_number ),
       classes ( name_en, name_ur )
     `)
-    .eq('institution_id', profile.institution_id)
+    .eq('institution_id', institutionId)
     .order('date', { ascending: false })
     .limit(50)
-
-  // Fetch teacher attendance
-  const { data: teacherAttendance } = await supabase
-    .from('teacher_attendance')
-    .select(`
-      *,
-      teachers ( name_en, name_ur, employee_number )
-    `)
-    .eq('institution_id', profile.institution_id)
-    .order('date', { ascending: false })
-    .limit(50)
-
-  // Fetch active teachers for manual attendance marking
-  const { data: activeTeachers } = await supabase
-    .from('teachers')
-    .select('*')
-    .eq('institution_id', profile.institution_id)
-    .eq('is_active', true)
 
   return (
     <div className="space-y-6">
@@ -57,10 +40,7 @@ export default async function AdminAttendancePage({ params }: { params: Promise<
       </div>
 
       <AttendanceAnalytics 
-        studentRecords={studentAttendance || []} 
-        teacherRecords={teacherAttendance || []}
-        activeTeachers={activeTeachers || []}
-        institutionId={profile.institution_id}
+        initialRecords={studentAttendance || []}
         lang={lang} 
       />
     </div>

@@ -2,6 +2,70 @@
 **Created: September 26, 2026**
 **Status: ~40% Complete**
 
+## Current Execution Tracker — November 27, 2026
+
+This tracker supersedes the historical completion estimates and checkboxes below until each item has been verified against the current code and tests. Existing worktree edits were present before this execution and are being preserved. Do not treat the old 40%/55-60% estimates as verified current status.
+
+### Prompt and baseline
+
+- [x] Generate and save the detailed implementation prompt in [`MASTER_DEVELOPMENT_PROMPT.md`](./MASTER_DEVELOPMENT_PROMPT.md).
+- [x] Record the pre-existing worktree changes and preserve them.
+- [x] Run baseline and post-change TypeScript/build checks; the current production build and TypeScript check pass.
+- [x] Restore explicit types for the academic/marks data paths and remove the academic page's service-role data reads.
+- [x] Scope the teacher marks list to the teacher's assigned class/subject pairs; correct student lookup to use the class ID.
+- [x] Add migration `021_exam_subject_marks_access.sql` for role- and assignment-aware exam-subject/marks policies.
+- [x] Replace the campus manager's service-role reads with request-scoped reads and explicitly type its campus data.
+- [x] Author migration `022_campus_management_rls.sql` to restrict campus creation and changes to institution admins and Super Admins.
+- [x] Author migration `023_campus_memberships.sql` with tenant-checked membership records and access/management helper functions.
+- [ ] Add an owner-facing campus membership assignment interface.
+- [ ] Apply and test migrations 022–023 with admin, nazim, member, non-member, inactive-user, and cross-institution cases.
+- [ ] Apply the campus access helpers to all campus-owned tables and verify related student, attendance, finance, and academic access.
+- [ ] Complete a source, database, security, and test audit; identify verified functionality and blockers.
+- [ ] Apply and verify migration 021 against a non-production Supabase database, including teacher, student, admin, and cross-tenant cases.
+- [ ] Add automated regression tests for assigned-subject visibility and marks write authorization.
+
+### Authentication role-authority hardening
+
+- [x] Remove email-based Super Admin promotion and require an active `profiles` role for Super Admin actions and portal access.
+- [x] Fail closed for missing, inactive, or unknown profiles; route roles without an implemented portal to pending access instead of another role's portal.
+- [x] Add centralized role routing and tests for role validation, portal boundaries, and safe redirects.
+- [x] Add `proxy.ts` using the current Next.js Proxy convention and make the auth callback reject external/unsafe destinations.
+- [x] Stop writing authorization roles into Auth user metadata in signup and bulk-import flows.
+- [x] Author migration `024_trusted_role_authority.sql` to restore database-backed role helpers, protect profile privilege fields, and enforce a single Super Admin.
+- [ ] Apply and test migration 024 against a non-production Supabase database, including self-escalation, inactive-user, admin privilege, and cross-institution cases.
+- [ ] Confirm or securely bootstrap an active Super Admin profile in the target database; email configuration is for notification only and grants no access.
+- [ ] Finish role-specific portal coverage, including the Parent portal, and verify all server actions, API routes, and database policies independently.
+
+### Current validation and known blockers
+
+- `npm run build`: passes with the current authentication and routing changes; Next.js reports the `proxy` entrypoint as expected.
+- `npx tsc --noEmit --pretty false`: passes.
+- `npx vitest run lib/auth/role-routing.test.ts lib/auth/session-errors.test.ts`: passes (7 tests).
+- Focused ESLint on the new role-routing, Proxy, and auth-callback files: passes. A broader lint run over modified legacy action/page files still reports lint errors and warnings, primarily `no-explicit-any`.
+- Invalid/expired Supabase sessions now clear only the current local session and redirect protected requests to login; genuine auth-service errors remain 503 with structured diagnostics. Logout also uses local scope so it does not revoke sessions on other devices.
+- The last recorded repository-wide `npm run lint` baseline was 371 errors and 138 warnings; a full lint run was not repeated for this iteration.
+- The database was not contacted and no migration was applied. Migrations 021–024 are authored but their SQL/RLS behavior has not been exercised against PostgreSQL.
+- The runtime error is PostgreSQL `42P17` (`infinite recursion detected in policy for relation "profiles"`). Migration 005 created a legacy Super Admin policy that queries `profiles` from a `profiles` policy; migration 024 drops that policy and now explicitly assigns profile-check helper functions to `postgres` so their RLS lookups do not recurse. The affected database must have migration 024 applied; it was not accessible from this workspace, so live verification is still pending.
+- `npm run dev` does not apply Supabase migrations. Migration 024 is present locally but untracked in Git. Check the target project's migration history: apply 024 if it is pending; if it is already recorded as applied, ship a new forward migration instead of expecting edits to 024 to rerun. No Supabase CLI or `psql` executable is available here to apply or verify it.
+- Migration 022 tightens campus CRUD and migration 023 establishes membership records/helpers; there is no owner-facing assignment UI yet, and related student, attendance, finance, and academic records are not fully campus-isolated.
+- Migration 024 and the new role-authority behavior are not production-ready until database execution and cross-role/cross-tenant tests pass. A database with no active Super Admin profile requires a trusted administrative bootstrap before the Super Admin portal can be used.
+
+### Product implementation phases
+
+- [ ] Phase 1 — Tenant foundation, authentication, permissions, migrations, and RLS.
+- [ ] Phase 2 — Institution registration, subscription packages, manual payments, notifications, and enforcement.
+- [ ] Phase 3 — Super Admin, institution owner, campus admin, teacher, and student portals.
+- [ ] Phase 4 — Academic structure, admissions, student/staff records, and enrollment workflows.
+- [ ] Phase 5 — Attendance, fees, payments, expenses, and financial reports.
+- [ ] Phase 6 — Examinations, marks, results, assignments, LMS, and timetables.
+- [ ] Phase 7 — Hostel/mess, library, leave, discipline, documents, and certificates.
+- [ ] Phase 8 — Notifications, reporting/exports, English/Urdu RTL, accessibility, and responsive polish.
+- [ ] Phase 9 — Security verification, regression/E2E testing, performance checks, and deployment documentation.
+
+### Completion evidence policy
+
+Mark an implementation item complete only after the behavior exists in the code, its required database/API integration is present, and the relevant validation has passed. If a capability depends on unavailable production credentials or services, mark it blocked or partially complete and record the exact limitation rather than claiming success. Update this tracker and `IMPLEMENTATION_STATUS.md` as each phase is verified.
+
 ---
 
 ## 🎯 CRITICAL PRIORITIES - PHASE 1 (Next 7-10 Days)

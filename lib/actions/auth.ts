@@ -8,13 +8,20 @@ import { validatePassword } from '../validation/password'
 import { sendEmail } from '../communication'
 import { Ratelimit } from '@upstash/ratelimit'
 import { Redis } from '@upstash/redis'
+import {
+  getRoleHomePath,
+  isSafeRoleRedirect,
+  isUserRole,
+} from '../auth/role-routing'
+import type { UserRole } from '../supabase/types'
 
-if (!process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL) {
-  throw new Error("CRITICAL STARTUP ERROR: NEXT_PUBLIC_SUPER_ADMIN_EMAIL is not set in environment variables.")
-}
-const SUPER_ADMIN_EMAIL = process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL.toLowerCase()
+export type { UserRole } from '../supabase/types'
 
-export type UserRole = 'super_admin' | 'admin' | 'nazim' | 'teacher' | 'student' | 'parent' | 'accountant' | 'receptionist'
+const SUPER_ADMIN_NOTIFICATION_EMAIL = (
+  process.env.SUPER_ADMIN_NOTIFICATION_EMAIL ||
+  process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL ||
+  ''
+).trim()
 
 // Upstash Redis setup
 let redis: Redis | null = null;
@@ -47,23 +54,43 @@ const LOCKOUT_THRESHOLD = 5
 const LOCKOUT_DURATION_S = 15 * 60 // 15 minutes in seconds
 
 export async function getAppOrigin(): Promise<string> {
-  // Always prefer the explicit env variable pointing to the production URL
   const envUrl = process.env.NEXT_PUBLIC_APP_URL
-  if (envUrl && !envUrl.includes('localhost')) {
-    return envUrl.replace(/\/$/, '') // strip trailing slash
+  if (envUrl) {
+    try {
+      const parsed = new URL(envUrl)
+      if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password) {
+        return parsed.origin
+      }
+    } catch (error) {
+      console.error('NEXT_PUBLIC_APP_URL is invalid:', error)
+    }
   }
 
-  // On Vercel, x-forwarded-host is reliably set
   try {
     const headersList = await headers()
     const host = headersList.get('x-forwarded-host') || headersList.get('host')
-    const proto = headersList.get('x-forwarded-proto') || (host?.includes('localhost') ? 'http' : 'https')
-    if (host && !host.includes('localhost')) {
-      return `${proto}://${host}`
+    if (host) {
+      const parsed = new URL(`https://${host}`)
+      const validHostname =
+        /^[a-z0-9.-]+$/i.test(parsed.hostname) ||
+        (parsed.hostname.includes(':') && /^[a-f0-9:]+$/i.test(parsed.hostname))
+      if (!validHostname || parsed.username || parsed.password || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+        throw new Error('The request host is not a valid application hostname.')
+      }
+      const forwardedProto = headersList.get('x-forwarded-proto')
+      const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname)
+      const protocol =
+        forwardedProto === 'http' || forwardedProto === 'https'
+          ? forwardedProto
+          : isLocalHost
+            ? 'http'
+            : 'https'
+      return `${protocol}://${parsed.host}`
     }
-  } catch (_) {}
+  } catch (error) {
+    console.error('Unable to derive the application origin from request headers:', error)
+  }
 
-  // Hard-coded deployed URL as last-resort fallback (NEVER localhost)
   return 'https://jamia-management-system-utb9.vercel.app'
 }
 
@@ -150,42 +177,56 @@ export async function login(prevState: any, formData: FormData) {
     } catch (_) {}
   }
 
-  const { data: profile } = await (supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('role, is_active')
     .eq('id', data.user.id)
-    .single()) as any
+    .maybeSingle()
 
-  console.log('--- DEBUG login() ---')
-  console.log('Raw profile object:', profile)
-
-  let role: UserRole = profile?.role || 'student'
-  console.log('Resolved role:', role)
-
-  if (email === SUPER_ADMIN_EMAIL) {
-    role = 'super_admin'
-  }
-
-  if (profile && profile.is_active === false) {
-    await supabase.auth.signOut()
-    return { error: 'Your account is pending approval by the administration.' }
+  if (profileError) {
+    console.error('Unable to verify the account role after login.', {
+      code: profileError.code,
+      message: profileError.message,
+      details: profileError.details,
+      hint: profileError.hint,
+    })
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+    if (signOutError) {
+      console.error('Failed to clear the local session after role verification failed.', {
+        code: signOutError.code,
+        status: signOutError.status,
+        message: signOutError.message,
+      })
+    }
+    return { error: 'Unable to verify your account access. Please try again later.' }
   }
 
   const headersList = await headers()
   const referer = headersList.get('referer') || ''
   const locale = referer.includes('/ur/') ? 'ur' : 'en'
 
-  if (redirectTo && redirectTo.startsWith('/')) {
+  if (!profile || !isUserRole(profile.role)) {
+    console.error('Authenticated account has no configured application role.')
+    redirect(`/${locale}/pending-access`)
+  }
+
+  if (profile.is_active !== true) {
+    const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+    if (signOutError) {
+      console.error('Failed to clear the local session for an inactive account.', {
+        code: signOutError.code,
+        status: signOutError.status,
+        message: signOutError.message,
+      })
+    }
+    return { error: 'Your account is pending approval by the administration.' }
+  }
+
+  if (isSafeRoleRedirect(profile.role, locale, redirectTo)) {
     redirect(redirectTo)
   }
 
-  if (role === 'super_admin') {
-    redirect(`/${locale}/super-admin`)
-  } else if (role === 'nazim' || role === 'admin') {
-    redirect(`/${locale}/admin/dashboard`)
-  } else {
-    redirect(`/${locale}/${role}/dashboard`)
-  }
+  redirect(getRoleHomePath(profile.role, locale))
 }
 
 export async function signup(prevState: any, formData: FormData) {
@@ -220,7 +261,7 @@ export async function signup(prevState: any, formData: FormData) {
     email,
     password,
     email_confirm: true,
-    user_metadata: { role, full_name_en: fullNameEn },
+    user_metadata: { full_name_en: fullNameEn },
   })
 
   if (authError) {
@@ -324,12 +365,15 @@ export async function signup(prevState: any, formData: FormData) {
   }
 
   // Notify Super Admin of pending registration
-  try {
-    const origin = await getAppOrigin()
-    await sendEmail({
-      to: SUPER_ADMIN_EMAIL,
-      subject: `New ${role.toUpperCase()} Registration Pending Approval — ${fullNameEn}`,
-      html: `
+  if (!SUPER_ADMIN_NOTIFICATION_EMAIL) {
+    console.error('Unable to notify Super Admin: no notification email is configured.')
+  } else {
+    try {
+      const origin = await getAppOrigin()
+      await sendEmail({
+        to: SUPER_ADMIN_NOTIFICATION_EMAIL,
+        subject: `New ${role.toUpperCase()} Registration Pending Approval — ${fullNameEn}`,
+        html: `
         <div style="font-family: Arial, sans-serif; max-width: 580px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 8px; background-color: #ffffff;">
           <h2 style="color: #0f172a; margin-top: 0;">New Account Awaiting Approval</h2>
           <p style="color: #334155; font-size: 15px; line-height: 1.6;">
@@ -344,10 +388,11 @@ export async function signup(prevState: any, formData: FormData) {
             <a href="${origin}/en/super-admin/approvals" style="background-color: #1e3a8a; color: #ffffff; padding: 10px 22px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">Open Approvals Portal</a>
           </div>
         </div>
-      `
-    })
-  } catch (e) {
-    console.error('Failed to notify admin of new signup:', e)
+        `
+      })
+    } catch (e) {
+      console.error('Failed to notify admin of new signup:', e)
+    }
   }
 
   return {
@@ -359,77 +404,108 @@ export async function signup(prevState: any, formData: FormData) {
 export async function createAdminBySuperAdmin(formData: FormData) {
   const email = (formData.get('email') as string || '').toLowerCase().trim()
   const password = formData.get('password') as string
-  const fullNameEn = formData.get('fullNameEn') as string
-  const fullNameUr = formData.get('fullNameUr') as string
-  const role = (formData.get('role') as string) || 'nazim'
-  const institution_id = formData.get('institution_id') as string | null
+  const fullNameEn = (formData.get('fullNameEn') as string || '').trim()
+  const fullNameUr = (formData.get('fullNameUr') as string || '').trim()
+  const roleValue = formData.get('role')
+  const role = typeof roleValue === 'string' ? roleValue : ''
+  const requestedInstitutionId = (formData.get('institution_id') as string || '').trim()
 
-  const passCheck = validatePassword(password, role)
-  if (!passCheck.valid) {
-    return { error: passCheck.error }
+  if (!['admin', 'nazim', 'accountant', 'receptionist'].includes(role)) {
+    return { error: 'Invalid role for this action' }
+  }
+  if (!email || !password || !fullNameEn) {
+    return { error: 'Email, password, and full name are required.' }
   }
 
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (userError) return { error: userError.message }
   if (!user) return { error: 'Not authenticated' }
 
-  // Check creator's role
-  let creatorRole = 'user'
-  if (user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
-    creatorRole = 'super_admin'
-  } else {
-    const { data: creatorProfile } = await (supabase.from('profiles').select('role').eq('id', user.id).single() as any)
-    if (creatorProfile) creatorRole = creatorProfile.role
+  const { data: creatorProfile, error: creatorProfileError } = await supabase
+    .from('profiles')
+    .select('role, is_active, institution_id')
+    .eq('id', user.id)
+    .maybeSingle()
+  if (creatorProfileError) return { error: creatorProfileError.message }
+  if (
+    !creatorProfile ||
+    creatorProfile.is_active !== true ||
+    !isUserRole(creatorProfile.role)
+  ) {
+    return { error: 'Your account does not have an active administrative role.' }
   }
+  const creatorRole = creatorProfile.role
 
   if (!['super_admin', 'admin', 'nazim'].includes(creatorRole)) {
     return { error: 'Unauthorized: Only administrators can create staff accounts' }
   }
 
-  // Restrict what roles can be created
   if (role === 'admin' && creatorRole !== 'super_admin') {
     return { error: 'Unauthorized: Only Super Admin can create Admin accounts' }
   }
-  if (!['admin', 'nazim', 'accountant', 'receptionist'].includes(role)) {
-    return { error: 'Invalid role for this action' }
+
+  const institutionId = creatorRole === 'super_admin'
+    ? requestedInstitutionId
+    : creatorProfile.institution_id || ''
+  if (!institutionId) {
+    return { error: 'An institution must be selected for this account.' }
   }
 
   const adminClient = createAdminClient()
+  const { data: institution, error: institutionError } = await adminClient
+    .from('institutions')
+    .select('id')
+    .eq('id', institutionId)
+    .maybeSingle()
+  if (institutionError) return { error: institutionError.message }
+  if (!institution) return { error: 'The selected institution does not exist.' }
+
+  const passCheck = validatePassword(password, role)
+  if (!passCheck.valid) return { error: passCheck.error }
+
   const { data: newAuth, error: createError } = await adminClient.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
     user_metadata: {
-      role,
       full_name_en: fullNameEn,
       full_name_ur: fullNameUr,
     },
   })
 
   if (createError) return { error: createError.message }
+  if (!newAuth.user) return { error: 'Failed to create the account.' }
 
   if (newAuth.user) {
-    await (adminClient.from('profiles') as any).upsert({
+    const { error: profileError } = await (adminClient.from('profiles') as any).insert({
       id: newAuth.user.id,
-      role: role as UserRole,
+      role,
       full_name_en: fullNameEn,
       full_name_ur: fullNameUr,
-      institution_id: institution_id || null,
+      institution_id: institutionId,
       is_active: true,
       totp_enabled: false,
     })
 
-    try {
-      await (adminClient.from('audit_logs') as any).insert({
-        actor_id: user.id,
-        actor_email: user.email,
-        actor_role: 'super_admin',
-        action: 'CREATE_ADMIN',
-        entity_type: 'profile',
-        entity_id: newAuth.user.id,
-        details: { created_email: email, role },
-      })
-    } catch (_) {}
+    if (profileError) {
+      const { error: deleteError } = await adminClient.auth.admin.deleteUser(newAuth.user.id)
+      if (deleteError) {
+        console.error('Failed to clean up auth account after profile creation failed.', deleteError.message)
+      }
+      return { error: profileError.message }
+    }
+
+    const { error: auditError } = await (adminClient.from('audit_logs') as any).insert({
+      actor_id: user.id,
+      actor_email: user.email,
+      actor_role: creatorRole,
+      action: 'CREATE_ADMIN',
+      entity_type: 'profile',
+      entity_id: newAuth.user.id,
+      details: { created_email: email, role, institution_id: institutionId },
+    })
+    if (auditError) console.error('Failed to audit staff account creation.', auditError.message)
 
     // Send welcome email with login details
     try {
@@ -444,7 +520,7 @@ export async function createAdminBySuperAdmin(formData: FormData) {
               As-salamu alaykum <strong>${fullNameEn}</strong>,
             </p>
             <p style="color: #334155; font-size: 15px; line-height: 1.6;">
-              An administrative account with role <strong>${role}</strong> has been created for you by the Super Admin.
+              An administrative account with role <strong>${role}</strong> has been created for you by an administrator.
             </p>
             <div style="background: #f8fafc; padding: 16px; border-radius: 6px; border: 1px solid #e2e8f0; margin: 20px 0;">
               <p style="margin: 4px 0;"><strong>Login Email:</strong> ${email}</p>
@@ -466,7 +542,14 @@ export async function createAdminBySuperAdmin(formData: FormData) {
 
 export async function logout(locale: string) {
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
+  if (error) {
+    console.error('Failed to sign out the current session.', {
+      code: error.code,
+      status: error.status,
+      message: error.message,
+    })
+  }
   redirect(`/${locale}/login`)
 }
 
@@ -484,7 +567,8 @@ export async function resetPassword(prevState: any, formData: FormData) {
 
   const headersList = await headers()
   const referer = headersList.get('referer') || ''
-  const locale = referer.includes('/ur/') ? 'ur' : 'en'
+  // Detect locale from referer URL — fallback to 'en' if not found
+  const locale = referer.includes('/ur/') || referer.endsWith('/ur') ? 'ur' : 'en'
 
   const origin = await getAppOrigin()
   const adminClient = createAdminClient()
@@ -566,15 +650,17 @@ export async function updatePassword(prevState: any, formData: FormData) {
     return { error: 'Authentication session not found. Please click the reset link in your email again.' }
   }
 
-  let role = 'student'
-  if (user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
-    role = 'super_admin'
-  } else {
-    const { data: profile } = await (supabase.from('profiles').select('role').eq('id', user.id).single() as any)
-    if (profile) role = profile.role
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role, is_active')
+    .eq('id', user.id)
+    .maybeSingle()
+  if (profileError) return { error: profileError.message }
+  if (!profile || profile.is_active !== true || !isUserRole(profile.role)) {
+    return { error: 'Your account does not have an active role. Contact an administrator.' }
   }
 
-  const passCheck = validatePassword(password, role)
+  const passCheck = validatePassword(password, profile.role)
   if (!passCheck.valid) {
     return { error: passCheck.error }
   }

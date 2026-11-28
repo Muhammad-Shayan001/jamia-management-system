@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import StudentsClient from './StudentsClient'
 
@@ -9,31 +10,31 @@ export default async function StudentsPage({ params }: { params: Promise<{ lang:
   const { data: user } = await supabase.auth.getUser()
   if (!user.user) redirect(`/${lang}/login`)
 
-  const { data: profile } = await supabase
+  const adminClient = createAdminClient()
+
+  const { data: profile } = await (adminClient
     .from('profiles')
     .select('institution_id')
     .eq('id', user.user.id)
-    .single()
+    .single()) as any
 
-  if (!profile?.institution_id) {
-    return <div className="p-8 text-center text-red-500">No institution assigned.</div>
-  }
+  const institutionId = profile?.institution_id || ''
 
   // Fetch students
-  const { data: students } = await supabase
-    .from('students')
+  const { data: students } = await (adminClient
+    .from('students') as any)
     .select(`
       *,
       classes ( name_en, name_ur, level )
     `)
-    .eq('institution_id', profile.institution_id)
+    .eq('institution_id', institutionId)
     .order('created_at', { ascending: false })
 
   // Fetch classes for assignment dropdown
-  const { data: classes } = await supabase
-    .from('classes')
+  const { data: classes } = await (adminClient
+    .from('classes') as any)
     .select('id, name_en, name_ur, level')
-    .eq('institution_id', profile.institution_id)
+    .eq('institution_id', institutionId)
     .order('level', { ascending: true })
 
   return (
@@ -45,7 +46,6 @@ export default async function StudentsPage({ params }: { params: Promise<{ lang:
       <StudentsClient 
         initialData={students || []} 
         classes={classes || []} 
-        institutionId={profile.institution_id} 
         lang={lang} 
       />
     </div>

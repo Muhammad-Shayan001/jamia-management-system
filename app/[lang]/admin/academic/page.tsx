@@ -20,24 +20,23 @@ export default async function AcademicPage({
   }
 
   // Get institution_id from profiles
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('id, role, full_name_en')
+    .select('id, role, institution_id')
     .eq('id', user.id)
     .single()
+
+  if (profileError) throw profileError
 
   if (!profile) {
     redirect(`/${lang}/login`)
   }
 
-  // Get institution membership
-  const { data: membership } = await supabase
-    .from('institution_members')
-    .select('institution_id')
-    .eq('profile_id', user.id)
-    .single()
+  if (!['super_admin', 'admin', 'nazim'].includes(profile.role)) {
+    redirect(`/${lang}/login?error=unauthorized`)
+  }
 
-  const institutionId = membership?.institution_id ?? null
+  const institutionId = profile.institution_id || ''
 
   if (!institutionId) {
     return (
@@ -87,14 +86,20 @@ export default async function AcademicPage({
       .order('created_at', { ascending: true }),
   ])
 
+  const queryError = [programsRes, levelsRes, sessionsRes, classesRes, subjectsRes]
+    .find((result) => result.error)?.error
+  if (queryError) throw queryError
+
   return (
-    <AcademicClient
-      institutionId={institutionId}
-      initialPrograms={programsRes.data ?? []}
-      initialLevels={levelsRes.data ?? []}
-      initialSessions={sessionsRes.data ?? []}
-      initialClasses={classesRes.data ?? []}
-      initialSubjects={subjectsRes.data ?? []}
-    />
+    <div className="p-6">
+      <AcademicClient
+        institutionId={institutionId}
+        initialPrograms={programsRes.data ?? []}
+        initialLevels={levelsRes.data ?? []}
+        initialSessions={sessionsRes.data ?? []}
+        initialClasses={classesRes.data ?? []}
+        initialSubjects={subjectsRes.data ?? []}
+      />
+    </div>
   )
 }

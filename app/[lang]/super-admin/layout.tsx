@@ -1,8 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { PortalShell } from '@/components/ui/PortalShell'
-
-const SUPER_ADMIN_EMAIL = (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || 'nizamiq001@gmail.com').toLowerCase()
+import { getRoleHomePath, isUserRole } from '@/lib/auth/role-routing'
 
 export default async function SuperAdminLayout({
   children,
@@ -14,29 +13,31 @@ export default async function SuperAdminLayout({
   const { lang } = await params
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (userError) throw userError
 
-  // Not logged in → go to login
   if (!user) {
     redirect(`/${lang}/login`)
   }
 
-  // Only the super admin email can access this portal
-  const userEmail = user.email?.toLowerCase() ?? ''
-  if (userEmail !== SUPER_ADMIN_EMAIL) {
-    // Redirect other roles to their correct portal instead of login
-    // to prevent cross-redirect loops
-    redirect(`/${lang}/login?error=unauthorized`)
-  }
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role, is_active')
+    .eq('id', user.id)
+    .maybeSingle()
+  if (profileError) throw profileError
 
-  // Ensure the profile row exists with the correct role (upsert silently)
-  await (supabase as any).from('profiles').upsert({
-    id: user.id,
-    role: 'super_admin',
-    is_active: true,
-  }, { onConflict: 'id', ignoreDuplicates: false })
+  if (
+    !profile ||
+    profile.is_active !== true ||
+    !isUserRole(profile.role) ||
+    profile.role !== 'super_admin'
+  ) {
+    if (profile && isUserRole(profile.role)) {
+      redirect(getRoleHomePath(profile.role, lang))
+    }
+    redirect(`/${lang}/pending-access`)
+  }
 
   return (
     <PortalShell lang={lang} portalType="super_admin">

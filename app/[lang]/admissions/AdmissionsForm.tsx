@@ -29,7 +29,7 @@ export function AdmissionsForm({ institutions, lang }: { institutions: any[], la
 
     const appNumber = `APP-${Math.floor(Math.random() * 1000000)}`
     
-    const { error } = await supabase.from('admissions').insert({
+    const { error } = await (supabase.from('admissions') as any).insert({
       application_number: appNumber,
       institution_id: formData.institution_id,
       student_name_en: formData.student_name_en,
@@ -64,7 +64,7 @@ export function AdmissionsForm({ institutions, lang }: { institutions: any[], la
     <form onSubmit={handleSubmit} className="space-y-6">
       <div className="space-y-2">
         <Label>Select Jamia (Institution)</Label>
-        <Select required value={formData.institution_id} onValueChange={(v) => setFormData({...formData, institution_id: v})}>
+        <Select required value={formData.institution_id} onValueChange={(v) => setFormData({...formData, institution_id: v || ''})}>
           <SelectTrigger>
             <SelectValue placeholder="Choose institution..." />
           </SelectTrigger>
@@ -101,7 +101,7 @@ export function AdmissionsForm({ institutions, lang }: { institutions: any[], la
         </div>
         <div className="space-y-2">
           <Label>Gender</Label>
-          <Select value={formData.gender} onValueChange={(v) => setFormData({...formData, gender: v})}>
+          <Select value={formData.gender} onValueChange={(v) => setFormData({...formData, gender: v || 'male'})}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="male">Male</SelectItem>

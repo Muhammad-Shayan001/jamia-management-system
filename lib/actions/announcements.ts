@@ -5,6 +5,12 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { sendEmail } from '@/lib/communication'
 import { revalidatePath } from 'next/cache'
 
+const ANNOUNCEMENT_ROLES = ['student', 'teacher', 'admin', 'parent'] as const
+
+function isAnnouncementRole(role: string): role is (typeof ANNOUNCEMENT_ROLES)[number] {
+  return ANNOUNCEMENT_ROLES.some((candidate) => candidate === role)
+}
+
 export async function postAnnouncement(formData: FormData) {
   const supabase = await createClient()
   
@@ -13,14 +19,15 @@ export async function postAnnouncement(formData: FormData) {
   const body_en = formData.get('body_en') as string
   const body_ur = formData.get('body_ur') as string
   const targetRole = (formData.get('target_role') as string) || 'all'
+  if (targetRole !== 'all' && !isAnnouncementRole(targetRole)) {
+    return { success: false, error: 'Invalid announcement audience.' }
+  }
   const send_email = formData.get('send_email') === 'on' || formData.get('send_email') === 'true'
   const send_whatsapp = formData.get('send_whatsapp') === 'on' || formData.get('send_whatsapp') === 'true'
 
   const target_roles = targetRole === 'all' ? ['student', 'teacher', 'admin', 'parent'] : [targetRole]
 
-  const { error } = await (supabase
-    .from('announcements') as any)
-    .insert({
+  const { error } = await supabase.from('announcements').insert({
       title_en,
       title_ur: title_ur || null,
       body_en,
@@ -51,7 +58,7 @@ export async function postAnnouncement(formData: FormData) {
             .select('id, role')
             .eq('role', targetRole)
             .eq('is_active', true)
-          const validIds = new Set(profiles?.map((p: any) => p.id) || [])
+          const validIds = new Set(profiles?.map((profile) => profile.id) || [])
           recipientEmails = users.filter(u => validIds.has(u.id) && u.email).map(u => u.email!)
         }
       }

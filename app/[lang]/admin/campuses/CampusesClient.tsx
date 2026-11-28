@@ -11,21 +11,19 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   DialogFooter,
 } from '@/components/ui/dialog'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import type { Campus } from '@/lib/supabase/types'
 
 export default function CampusesClient({
   initialData,
   institutionId,
-  lang,
 }: {
-  initialData: any[]
+  initialData: Campus[]
   institutionId: string
-  lang: string
 }) {
   const [campuses, setCampuses] = useState(initialData)
   const [search, setSearch] = useState('')
@@ -40,24 +38,31 @@ export default function CampusesClient({
     setLoading(true)
     const { data, error } = await supabase
       .from('campuses')
-      .insert([{ 
+      .insert({
         institution_id: institutionId,
-        name: formData.name, 
-        address: formData.address, 
+        name: formData.name,
+        address: formData.address,
         contact_number: formData.contact_number,
-        is_active: true 
-      }])
+        is_active: true
+      })
       .select()
+      .single()
 
-    if (!error && data) {
-      setCampuses([data[0], ...campuses])
+    if (error) {
+      console.error(error)
+      toast.error('Failed to add campus')
+      setLoading(false)
+      return
+    }
+
+    if (data) {
+      setCampuses([data, ...campuses])
       setOpen(false)
       setFormData({ name: '', address: '', contact_number: '' })
-      toast.success("Campus added successfully!")
+      toast.success('Campus added successfully!')
       router.refresh()
     } else {
-      console.error(error)
-      toast.error("Failed to add campus")
+      toast.error('Failed to add campus')
     }
     setLoading(false)
   }
@@ -80,12 +85,10 @@ export default function CampusesClient({
         </div>
 
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button className="w-full sm:w-auto gap-2">
-              <Plus className="h-4 w-4" />
-              Add Campus
-            </Button>
-          </DialogTrigger>
+          <Button onClick={() => setOpen(true)} className="w-full sm:w-auto gap-2">
+            <Plus className="h-4 w-4" />
+            Add Campus
+          </Button>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Register New Campus / Branch</DialogTitle>

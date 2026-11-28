@@ -78,26 +78,26 @@ export default function ExamsClient({
       }
 
       if (editingExam) {
-        const { error } = await supabase
-          .from('exams')
+        const { error } = await (supabase
+          .from('exams') as any)
           .update(payload)
           .eq('id', editingExam.id)
 
         if (error) throw error
         toast.success(isRtl ? 'امتحان اپ ڈیٹ ہو گیا' : 'Exam updated successfully')
       } else {
-        const { error } = await supabase.from('exams').insert(payload)
+        const { error } = await (supabase.from('exams') as any).insert([payload])
         if (error) throw error
         toast.success(isRtl ? 'امتحان بنایا گیا' : 'Exam created successfully')
       }
 
       // Refresh list
-      const { data } = await supabase
-        .from('exams')
+      const { data } = await (supabase
+        .from('exams') as any)
         .select('*, session:sessions(name_en), campus:campuses(name)')
         .order('start_date', { ascending: false })
 
-      if (data) setExams(data)
+      if (data) setExams(data as any)
 
       setShowForm(false)
       setEditingExam(null)
@@ -149,8 +149,8 @@ export default function ExamsClient({
 
   const handlePublish = async (id: string, currentStatus: boolean) => {
     try {
-      const { error } = await supabase
-        .from('exams')
+      const { error } = await (supabase
+        .from('exams') as any)
         .update({ is_published: !currentStatus })
         .eq('id', id)
 
@@ -218,7 +218,7 @@ export default function ExamsClient({
 
                 <div className="space-y-2">
                   <Label>{isRtl ? 'امتحان کی قسم' : 'Exam Type'}</Label>
-                  <Select value={formData.exam_type} onValueChange={(val) => setFormData({ ...formData, exam_type: val })}>
+                  <Select value={formData.exam_type} onValueChange={(val) => setFormData({ ...formData, exam_type: val || 'monthly' })}>
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
@@ -234,7 +234,7 @@ export default function ExamsClient({
 
                 <div className="space-y-2">
                   <Label>{isRtl ? 'تعلیمی سال' : 'Academic Session'}</Label>
-                  <Select value={formData.session_id} onValueChange={(val) => setFormData({ ...formData, session_id: val })}>
+                  <Select value={formData.session_id} onValueChange={(val) => setFormData({ ...formData, session_id: val || '' })}>
                     <SelectTrigger>
                       <SelectValue placeholder={isRtl ? 'منتخب کریں' : 'Select session'} />
                     </SelectTrigger>
@@ -271,7 +271,7 @@ export default function ExamsClient({
                 {campuses.length > 0 && (
                   <div className="space-y-2">
                     <Label>{isRtl ? 'کیمپس (اختیاری)' : 'Campus (Optional)'}</Label>
-                    <Select value={formData.campus_id} onValueChange={(val) => setFormData({ ...formData, campus_id: val })}>
+                    <Select value={formData.campus_id} onValueChange={(val) => setFormData({ ...formData, campus_id: val || '' })}>
                       <SelectTrigger>
                         <SelectValue placeholder={isRtl ? 'تمام کیمپس' : 'All campuses'} />
                       </SelectTrigger>

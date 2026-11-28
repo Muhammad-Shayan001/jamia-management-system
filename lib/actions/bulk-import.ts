@@ -1,7 +1,12 @@
 'use server'
 
-import { createAdminClient } from '../supabase/admin'
-import { validatePassword } from '../validation/password'
+import { randomUUID } from 'node:crypto'
+import {
+  createInvitedAccount,
+  requireInstitutionAdmin,
+  requireInstitutionClass,
+} from '@/lib/accounts/managed-account-invitations'
+import type { InstitutionAdminContext } from '@/lib/accounts/managed-account-invitations'
 
 export interface BulkStudentRow {
   fullNameEn: string
@@ -9,112 +14,7 @@ export interface BulkStudentRow {
   fatherNameEn: string
   email: string
   phone?: string
-  password?: string // If provided, use it, else generate one
   classId?: string
-}
-
-export interface BulkImportResult {
-  success: number
-  failed: number
-  errors: { row: number, email: string, error: string }[]
-}
-
-function generateRandomPassword() {
-  const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$"
-  let pass = ""
-  for (let i = 0; i < 10; i++) {
-    pass += chars.charAt(Math.floor(Math.random() * chars.length))
-  }
-  return pass
-}
-
-export async function bulkImportStudents(rows: BulkStudentRow[]): Promise<BulkImportResult> {
-  const adminClient = createAdminClient()
-  const result: BulkImportResult = { success: 0, failed: 0, errors: [] }
-
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]
-    try {
-      if (!row.email || !row.fullNameEn || !row.fatherNameEn) {
-        throw new Error("Missing required fields (email, fullNameEn, fatherNameEn)")
-      }
-
-      const email = row.email.toLowerCase().trim()
-      const password = row.password || generateRandomPassword()
-      
-      const passCheck = validatePassword(password, 'student')
-      if (!passCheck.valid) {
-        throw new Error(`Password validation failed: ${passCheck.error}`)
-      }
-
-      // 1. Create Auth User
-      const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: { role: 'student', full_name_en: row.fullNameEn },
-      })
-
-      if (authError) throw new Error(`Auth Error: ${authError.message}`)
-      if (!authData.user) throw new Error("Failed to create auth user")
-
-      const userId = authData.user.id
-      const timestamp = Date.now()
-
-      // 2. Create Profile
-      const { error: profileError } = await (adminClient.from('profiles') as any).insert({
-        id: userId,
-        role: 'student',
-        full_name_en: row.fullNameEn,
-        full_name_ur: row.fullNameUr || null,
-        phone: row.phone || null,
-        is_active: true, // Bulk imported by admin, assume active
-        totp_enabled: false,
-      })
-
-      if (profileError) {
-        await adminClient.auth.admin.deleteUser(userId)
-        throw new Error(`Profile Error: ${profileError.message}`)
-      }
-
-      // 3. Create Student extension
-      const admissionNumber = `STU-${timestamp}-${i}`
-      const { error: studentError } = await (adminClient.from('students') as any).insert({
-        profile_id: userId,
-        admission_number: admissionNumber,
-        name_en: row.fullNameEn,
-        name_ur: row.fullNameUr || row.fullNameEn,
-        father_name_en: row.fatherNameEn,
-        guardian_phone: row.phone || null,
-        guardian_email: email,
-        class_id: row.classId || null,
-        is_active: true,
-      })
-
-      if (studentError) {
-        await adminClient.auth.admin.deleteUser(userId)
-        throw new Error(`Student Error: ${studentError.message}`)
-      }
-
-      result.success++
-    } catch (err: any) {
-      result.failed++
-      result.errors.push({ row: i + 1, email: row.email || 'unknown', error: err.message })
-    }
-  }
-
-  // Log audit
-  if (result.success > 0) {
-    try {
-      await (adminClient.from('audit_logs') as any).insert({
-        actor_role: 'admin',
-        action: 'BULK_IMPORT_STUDENTS',
-        details: { imported: result.success, failed: result.failed }
-      })
-    } catch (_) {}
-  }
-
-  return result
 }
 
 export interface BulkTeacherRow {
@@ -122,85 +22,202 @@ export interface BulkTeacherRow {
   fullNameUr?: string
   email: string
   phone?: string
-  password?: string
 }
 
-export async function bulkImportTeachers(rows: BulkTeacherRow[]): Promise<BulkImportResult> {
-  const adminClient = createAdminClient()
+export interface BulkImportResult {
+  success: number
+  failed: number
+  errors: { row: number; email: string; error: string }[]
+}
+
+const MAX_IMPORT_ROWS = 500
+
+function requiredValue(value: unknown, label: string, maxLength = 200): string {
+  if (typeof value !== 'string') {
+    throw new Error(`${label} is required.`)
+  }
+  const normalized = value.trim()
+  if (!normalized || normalized.length > maxLength) {
+    throw new Error(`${label} must be between 1 and ${maxLength} characters.`)
+  }
+  return normalized
+}
+
+function optionalValue(value: unknown, label: string, maxLength = 200): string | null {
+  if (value === undefined || value === null || value === '') return null
+  if (typeof value !== 'string' || value.trim().length > maxLength) {
+    throw new Error(`${label} must be at most ${maxLength} characters.`)
+  }
+  return value.trim() || null
+}
+
+function normalizeEmail(value: unknown): string {
+  const email = requiredValue(value, 'Email', 254).toLowerCase()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error('Enter a valid email address.')
+  }
+  return email
+}
+
+function rowFailure(row: number, email: unknown, error: unknown) {
+  return {
+    row,
+    email: typeof email === 'string' && email.trim() ? email.trim() : 'unknown',
+    error: error instanceof Error ? error.message : 'Account creation failed.',
+  }
+}
+
+function invalidBatchResult(rows: unknown, error: string): BulkImportResult {
+  const count = Array.isArray(rows) ? rows.length : 1
+  return {
+    success: 0,
+    failed: count,
+    errors: [{ row: 0, email: '—', error }],
+  }
+}
+
+export async function bulkImportStudents(
+  rows: BulkStudentRow[],
+  lang = 'en'
+): Promise<BulkImportResult> {
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_IMPORT_ROWS) {
+    return invalidBatchResult(rows, `Upload between 1 and ${MAX_IMPORT_ROWS} student rows.`)
+  }
+
+  let context: InstitutionAdminContext
+  try {
+    context = await requireInstitutionAdmin()
+  } catch (error) {
+    return invalidBatchResult(rows, error instanceof Error ? error.message : 'Permission verification failed.')
+  }
+
   const result: BulkImportResult = { success: 0, failed: 0, errors: [] }
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i]
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
     try {
-      if (!row.email || !row.fullNameEn) {
-        throw new Error("Missing required fields (email, fullNameEn)")
+      const email = normalizeEmail(row?.email)
+      const fullNameEn = requiredValue(row?.fullNameEn, 'English name')
+      const fullNameUr = optionalValue(row?.fullNameUr, 'Urdu name') || fullNameEn
+      const fatherNameEn = requiredValue(row?.fatherNameEn, 'Father name')
+      const phone = optionalValue(row?.phone, 'Guardian phone', 40)
+      const classId = optionalValue(row?.classId, 'Class ID', 100)
+
+      if (classId) {
+        await requireInstitutionClass(context, classId)
       }
 
-      const email = row.email.toLowerCase().trim()
-      const password = row.password || generateRandomPassword()
-      
-      const passCheck = validatePassword(password, 'teacher')
-      if (!passCheck.valid) {
-        throw new Error(`Password validation failed: ${passCheck.error}`)
-      }
-
-      const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
+      const admissionNumber = `STU-${randomUUID().slice(0, 8)}`
+      await createInvitedAccount({
+        context,
+        role: 'student',
         email,
-        password,
-        email_confirm: true,
-        user_metadata: { role: 'teacher', full_name_en: row.fullNameEn },
+        fullName: fullNameEn,
+        fullNameUr,
+        locale: lang === 'ur' ? 'ur' : 'en',
+        createEntity: async (userId) => {
+          const { data, error } = await context.adminClient.from('students').insert({
+            profile_id: userId,
+            institution_id: context.institutionId,
+            admission_number: admissionNumber,
+            name_en: fullNameEn,
+            name_ur: fullNameUr,
+            father_name_en: fatherNameEn,
+            guardian_phone: phone,
+            guardian_email: email,
+            class_id: classId,
+            is_active: true,
+          }).select('*').single()
+
+          if (error || !data) {
+            throw new Error(`Unable to create the student record: ${error?.message || 'no record returned'}`)
+          }
+
+          return data
+        },
+        cleanupEntity: async (userId) => {
+          const { error: cleanupError } = await context.adminClient
+            .from('students')
+            .delete()
+            .eq('profile_id', userId)
+          if (cleanupError) throw new Error(cleanupError.message)
+        },
       })
-
-      if (authError) throw new Error(`Auth Error: ${authError.message}`)
-      if (!authData.user) throw new Error("Failed to create auth user")
-
-      const userId = authData.user.id
-      const timestamp = Date.now()
-
-      const { error: profileError } = await (adminClient.from('profiles') as any).insert({
-        id: userId,
-        role: 'teacher',
-        full_name_en: row.fullNameEn,
-        full_name_ur: row.fullNameUr || null,
-        phone: row.phone || null,
-        is_active: true,
-        totp_enabled: false,
-      })
-
-      if (profileError) {
-        await adminClient.auth.admin.deleteUser(userId)
-        throw new Error(`Profile Error: ${profileError.message}`)
-      }
-
-      const employeeNumber = `TCH-${timestamp}-${i}`
-      const { error: teacherError } = await (adminClient.from('teachers') as any).insert({
-        profile_id: userId,
-        employee_number: employeeNumber,
-        name_en: row.fullNameEn,
-        name_ur: row.fullNameUr || null,
-        is_active: true,
-      })
-
-      if (teacherError) {
-        await adminClient.auth.admin.deleteUser(userId)
-        throw new Error(`Teacher Error: ${teacherError.message}`)
-      }
 
       result.success++
-    } catch (err: any) {
+    } catch (error) {
       result.failed++
-      result.errors.push({ row: i + 1, email: row.email || 'unknown', error: err.message })
+      result.errors.push(rowFailure(index + 1, row?.email, error))
     }
   }
 
-  if (result.success > 0) {
+  return result
+}
+
+export async function bulkImportTeachers(
+  rows: BulkTeacherRow[],
+  lang = 'en'
+): Promise<BulkImportResult> {
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_IMPORT_ROWS) {
+    return invalidBatchResult(rows, `Upload between 1 and ${MAX_IMPORT_ROWS} teacher rows.`)
+  }
+
+  let context: InstitutionAdminContext
+  try {
+    context = await requireInstitutionAdmin()
+  } catch (error) {
+    return invalidBatchResult(rows, error instanceof Error ? error.message : 'Permission verification failed.')
+  }
+
+  const result: BulkImportResult = { success: 0, failed: 0, errors: [] }
+
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
     try {
-      await (adminClient.from('audit_logs') as any).insert({
-        actor_role: 'admin',
-        action: 'BULK_IMPORT_TEACHERS',
-        details: { imported: result.success, failed: result.failed }
+      const email = normalizeEmail(row?.email)
+      const fullNameEn = requiredValue(row?.fullNameEn, 'English name')
+      const fullNameUr = optionalValue(row?.fullNameUr, 'Urdu name')
+      const phone = optionalValue(row?.phone, 'Phone', 40)
+      const employeeNumber = `TCH-${randomUUID().slice(0, 8)}`
+
+      await createInvitedAccount({
+        context,
+        role: 'teacher',
+        email,
+        fullName: fullNameEn,
+        fullNameUr,
+        phone,
+        locale: lang === 'ur' ? 'ur' : 'en',
+        createEntity: async (userId) => {
+          const { data, error } = await context.adminClient.from('teachers').insert({
+            profile_id: userId,
+            institution_id: context.institutionId,
+            employee_number: employeeNumber,
+            name_en: fullNameEn,
+            name_ur: fullNameUr,
+            is_active: true,
+          }).select('*').single()
+
+          if (error || !data) {
+            throw new Error(`Unable to create the teacher record: ${error?.message || 'no record returned'}`)
+          }
+
+          return data
+        },
+        cleanupEntity: async (userId) => {
+          const { error: cleanupError } = await context.adminClient
+            .from('teachers')
+            .delete()
+            .eq('profile_id', userId)
+          if (cleanupError) throw new Error(cleanupError.message)
+        },
       })
-    } catch (_) {}
+
+      result.success++
+    } catch (error) {
+      result.failed++
+      result.errors.push(rowFailure(index + 1, row?.email, error))
+    }
   }
 
   return result

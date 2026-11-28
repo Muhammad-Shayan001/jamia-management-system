@@ -15,24 +15,27 @@ import { bulkImportStudents, bulkImportTeachers, BulkImportResult } from '@/lib/
 import { Upload, Download, CheckCircle, XCircle } from 'lucide-react'
 
 type ImportType = 'students' | 'teachers'
+type CsvRow = Record<string, string>
+type ValidationIssue = { row: number; message: string }
 
 interface BulkImportModalProps {
   isOpen: boolean
   onClose: () => void
   type: ImportType
+  lang?: string
   onSuccess?: () => void
 }
 
-export function BulkImportModal({ isOpen, onClose, type, onSuccess }: BulkImportModalProps) {
+export function BulkImportModal({ isOpen, onClose, type, lang = 'en', onSuccess }: BulkImportModalProps) {
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [parsedData, setParsedData] = useState<any[]>([])
-  const [validationErrors, setValidationErrors] = useState<any[]>([])
+  const [parsedData, setParsedData] = useState<CsvRow[]>([])
+  const [validationErrors, setValidationErrors] = useState<ValidationIssue[]>([])
   const [isImporting, setIsImporting] = useState(false)
   const [result, setResult] = useState<BulkImportResult | null>(null)
 
   const expectedHeaders = type === 'students' 
-    ? ['email', 'fullNameEn', 'fullNameUr', 'fatherNameEn', 'phone', 'password', 'classId']
-    : ['email', 'fullNameEn', 'fullNameUr', 'phone', 'password']
+    ? ['email', 'fullNameEn', 'fullNameUr', 'fatherNameEn', 'phone', 'classId']
+    : ['email', 'fullNameEn', 'fullNameUr', 'phone']
 
   const handleDownloadTemplate = () => {
     downloadTemplate(expectedHeaders, type === 'students' ? 'Students' : 'Teachers')
@@ -42,7 +45,7 @@ export function BulkImportModal({ isOpen, onClose, type, onSuccess }: BulkImport
     const file = e.target.files?.[0]
     if (!file) return
 
-    Papa.parse(file, {
+    Papa.parse<CsvRow>(file, {
       header: true,
       skipEmptyLines: true,
       complete: (results) => {
@@ -56,8 +59,8 @@ export function BulkImportModal({ isOpen, onClose, type, onSuccess }: BulkImport
     })
   }
 
-  const validateData = (data: any[]) => {
-    const errors: any[] = []
+  const validateData = (data: CsvRow[]) => {
+    const errors: ValidationIssue[] = []
     data.forEach((row, index) => {
       if (!row.email) errors.push({ row: index + 1, message: 'Missing email' })
       if (!row.fullNameEn) errors.push({ row: index + 1, message: 'Missing fullNameEn' })
@@ -70,17 +73,37 @@ export function BulkImportModal({ isOpen, onClose, type, onSuccess }: BulkImport
 
   const handleImport = async () => {
     setIsImporting(true)
-    let res: BulkImportResult
-    
-    if (type === 'students') {
-      res = await bulkImportStudents(parsedData as any)
-    } else {
-      res = await bulkImportTeachers(parsedData as any)
+    try {
+      const res = type === 'students'
+        ? await bulkImportStudents(parsedData.map((row) => ({
+            email: row.email || '',
+            fullNameEn: row.fullNameEn || '',
+            fullNameUr: row.fullNameUr,
+            fatherNameEn: row.fatherNameEn || '',
+            phone: row.phone,
+            classId: row.classId,
+          })), lang)
+        : await bulkImportTeachers(parsedData.map((row) => ({
+            email: row.email || '',
+            fullNameEn: row.fullNameEn || '',
+            fullNameUr: row.fullNameUr,
+            phone: row.phone,
+          })), lang)
+      setResult(res)
+    } catch (error) {
+      setResult({
+        success: 0,
+        failed: parsedData.length,
+        errors: [{
+          row: 0,
+          email: '—',
+          error: error instanceof Error ? error.message : 'Bulk import failed unexpectedly.',
+        }],
+      })
+    } finally {
+      setIsImporting(false)
+      setStep(3)
     }
-    
-    setResult(res)
-    setIsImporting(false)
-    setStep(3)
   }
 
   const reset = () => {

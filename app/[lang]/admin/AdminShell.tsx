@@ -114,7 +114,7 @@ export function AdminShell({ children, dict, lang }: { children: React.ReactNode
         </div>
         
         <nav className="flex-1 overflow-y-auto py-4 space-y-1">
-          {navItems.map((item) => {
+          {navGroups.flatMap(g => g.items).map((item: NavItem) => {
             const isActive = pathname.startsWith(item.href)
             const Icon = item.icon
             return (

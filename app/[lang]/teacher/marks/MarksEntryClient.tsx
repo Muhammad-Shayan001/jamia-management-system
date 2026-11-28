@@ -11,8 +11,13 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { toast } from 'sonner'
 import { Save, Calculator } from 'lucide-react'
 
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
+
 type ExamSubject = {
   id: string
+  class_id: string
   exam: { name_en: string; exam_type: string }
   subject: { name_en: string; name_ur: string | null }
   class: { name_en: string }
@@ -39,11 +44,9 @@ type Mark = {
 }
 
 export default function MarksEntryClient({
-  teacherId,
   examSubjects,
   isRtl,
 }: {
-  teacherId: string
   examSubjects: ExamSubject[]
   isRtl: boolean
 }) {
@@ -66,7 +69,7 @@ export default function MarksEntryClient({
       const { data: studentsData, error: studentsError } = await supabase
         .from('students')
         .select('id, name_en, name_ur, admission_number')
-        .eq('class_id', examSubject.class)
+        .eq('class_id', examSubject.class_id)
         .eq('is_active', true)
         .order('name_en')
 
@@ -83,7 +86,7 @@ export default function MarksEntryClient({
       if (marksError) throw marksError
 
       const marksMap = new Map<string, Mark>()
-      existingMarks?.forEach((m: any) => {
+      existingMarks?.forEach((m) => {
         marksMap.set(m.student_id, {
           student_id: m.student_id,
           written_obtained: m.written_obtained || 0,
@@ -94,8 +97,8 @@ export default function MarksEntryClient({
       })
 
       setMarks(marksMap)
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load students')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Failed to load students'))
     } finally {
       setLoading(false)
     }
@@ -106,7 +109,11 @@ export default function MarksEntryClient({
     loadStudents(value)
   }
 
-  const updateMark = (studentId: string, field: keyof Mark, value: any) => {
+  const updateMark = <Field extends keyof Mark>(
+    studentId: string,
+    field: Field,
+    value: Mark[Field]
+  ) => {
     const current = marks.get(studentId) || {
       student_id: studentId,
       written_obtained: 0,
@@ -149,19 +156,11 @@ export default function MarksEntryClient({
 
       toast.success(isRtl ? 'نمبرات محفوظ ہو گئے' : 'Marks saved successfully')
 
-      // Trigger result calculation (we'll create this later)
-      await calculateResults(selectedExamSubject)
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to save marks')
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error, 'Failed to save marks'))
     } finally {
       setSaving(false)
     }
-  }
-
-  const calculateResults = async (examSubjectId: string) => {
-    // This will be implemented in the results system
-    // For now, just a placeholder
-    console.log('Result calculation triggered for exam_subject:', examSubjectId)
   }
 
   const getTotalObtained = (studentId: string): number => {
@@ -200,7 +199,7 @@ export default function MarksEntryClient({
         <CardContent>
           <div className="space-y-2">
             <Label>{isRtl ? 'امتحان اور مضمون' : 'Exam & Subject'}</Label>
-            <Select value={selectedExamSubject} onValueChange={handleExamSubjectChange}>
+            <Select value={selectedExamSubject} onValueChange={(v) => handleExamSubjectChange(v || '')}>
               <SelectTrigger>
                 <SelectValue placeholder={isRtl ? 'منتخب کریں' : 'Select exam and subject'} />
               </SelectTrigger>

@@ -36,65 +36,65 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { CalendarDays, BookOpen, GraduationCap, Layers, BookMarked, Plus, Inbox } from 'lucide-react'
+import { CalendarDays, BookOpen, GraduationCap, Layers, BookMarked, Plus } from 'lucide-react'
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
 interface Program {
   id: string
-  institution_id: string
+  institution_id: string | null
   name_en: string
   name_ur: string | null
   description: string | null
-  is_active: boolean
+  is_active: boolean | null
   created_at: string
 }
 
 interface Level {
   id: string
-  program_id: string
-  institution_id: string
+  program_id: string | null
+  institution_id: string | null
   name_en: string
   name_ur: string | null
-  order_index: number
-  is_active: boolean
+  order_index: number | null
+  is_active: boolean | null
   created_at: string
 }
 
 interface AcademicSession {
   id: string
-  institution_id: string
+  institution_id: string | null
   name: string
   start_date: string
   end_date: string
-  is_current: boolean
+  is_current: boolean | null
   created_at: string
 }
 
 interface ClassRow {
   id: string
-  institution_id: string
+  institution_id: string | null
   name_en: string
   name_ur: string | null
   level: number
   level_id: string | null
-  session_id: string
+  session_id: string | null
   section: string | null
-  capacity: number
+  capacity: number | null
   created_at: string
 }
 
 interface SubjectRow {
   id: string
-  institution_id: string
+  institution_id: string | null
   name_en: string
   name_ur: string | null
-  class_id: string
+  class_id: string | null
   code: string | null
   subject_type: string | null
   max_marks: number | null
   passing_marks: number | null
-  is_active: boolean
+  is_active: boolean | null
   created_at: string
 }
 
@@ -409,7 +409,8 @@ export function AcademicClient({
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
-  function getProgramName(id: string) {
+  function getProgramName(id: string | null) {
+    if (!id) return '—'
     return programs.find((p) => p.id === id)?.name_en ?? '—'
   }
 
@@ -419,16 +420,14 @@ export function AcademicClient({
     return l ? `${l.name_en}${l.name_ur ? ` (${l.name_ur})` : ''}` : '—'
   }
 
-  function getSessionName(id: string) {
+  function getSessionName(id: string | null) {
+    if (!id) return '—'
     return sessions.find((s) => s.id === id)?.name ?? '—'
-  }
-
-  function getClassName(id: string) {
-    return classes.find((c) => c.id === id)?.name_en ?? '—'
   }
 
   // Group levels by program
   const levelsByProgram = levels.reduce<Record<string, Level[]>>((acc, lv) => {
+    if (!lv.program_id) return acc
     if (!acc[lv.program_id]) acc[lv.program_id] = []
     acc[lv.program_id].push(lv)
     return acc
@@ -436,6 +435,7 @@ export function AcademicClient({
 
   // Group subjects by class
   const subjectsByClass = subjects.reduce<Record<string, SubjectRow[]>>((acc, s) => {
+    if (!s.class_id) return acc
     if (!acc[s.class_id]) acc[s.class_id] = []
     acc[s.class_id].push(s)
     return acc
@@ -481,11 +481,9 @@ export function AcademicClient({
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">Academic Years / Sessions</h3>
             <Dialog open={sessionOpen} onOpenChange={setSessionOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm" className="gap-1.5">
+              <DialogTrigger render={<Button size="sm" className="gap-1.5" />}>
                   <Plus className="w-4 h-4" />
                   New Academic Year
-                </Button>
               </DialogTrigger>
               <DialogContent className="max-w-md">
                 <DialogHeader>
@@ -593,11 +591,9 @@ export function AcademicClient({
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">Programs</h3>
             <Dialog open={programOpen} onOpenChange={setProgramOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm" className="gap-1.5">
+              <DialogTrigger render={<Button size="sm" className="gap-1.5" />}>
                   <Plus className="w-4 h-4" />
                   New Program
-                </Button>
               </DialogTrigger>
               <DialogContent className="max-w-md">
                 <DialogHeader>
@@ -712,11 +708,9 @@ export function AcademicClient({
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">Levels / Darajaat (درجات)</h3>
             <Dialog open={levelOpen} onOpenChange={setLevelOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm" className="gap-1.5" disabled={programs.length === 0}>
+              <DialogTrigger render={<Button size="sm" className="gap-1.5" disabled={programs.length === 0} />}>
                   <Plus className="w-4 h-4" />
                   New Daraja
-                </Button>
               </DialogTrigger>
               <DialogContent className="max-w-md">
                 <DialogHeader>
@@ -729,7 +723,7 @@ export function AcademicClient({
                     </Label>
                     <Select
                       value={levelForm.program_id}
-                      onValueChange={(v) => setLevelForm((f) => ({ ...f, program_id: v }))}
+                      onValueChange={(v) => setLevelForm((f) => ({ ...f, program_id: v ?? '' }))}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select program…" />
@@ -864,7 +858,7 @@ export function AcademicClient({
                         </TableHeader>
                         <TableBody>
                           {progLevels
-                            .sort((a, b) => a.order_index - b.order_index)
+                            .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
                             .map((lv) => (
                               <TableRow key={lv.id}>
                                 <TableCell className="text-muted-foreground">{lv.order_index}</TableCell>
@@ -894,11 +888,9 @@ export function AcademicClient({
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">Classes</h3>
             <Dialog open={classOpen} onOpenChange={setClassOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm" className="gap-1.5">
+              <DialogTrigger render={<Button size="sm" className="gap-1.5" />}>
                   <Plus className="w-4 h-4" />
                   New Class
-                </Button>
               </DialogTrigger>
               <DialogContent className="max-w-md">
                 <DialogHeader>
@@ -932,7 +924,7 @@ export function AcademicClient({
                     </Label>
                     <Select
                       value={classForm.session_id}
-                      onValueChange={(v) => setClassForm((f) => ({ ...f, session_id: v }))}
+                      onValueChange={(v) => setClassForm((f) => ({ ...f, session_id: v ?? '' }))}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select academic year…" />
@@ -951,7 +943,7 @@ export function AcademicClient({
                     <Label>Daraja (Level)</Label>
                     <Select
                       value={classForm.level_id}
-                      onValueChange={(v) => setClassForm((f) => ({ ...f, level_id: v }))}
+                      onValueChange={(v) => setClassForm((f) => ({ ...f, level_id: v ?? '' }))}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select level (optional)…" />
@@ -973,7 +965,7 @@ export function AcademicClient({
                       <Label>Section</Label>
                       <Select
                         value={classForm.section}
-                        onValueChange={(v) => setClassForm((f) => ({ ...f, section: v }))}
+                        onValueChange={(v) => setClassForm((f) => ({ ...f, section: v ?? '' }))}
                       >
                         <SelectTrigger>
                           <SelectValue />
@@ -1056,11 +1048,9 @@ export function AcademicClient({
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">Subjects / Kutub (کتب)</h3>
             <Dialog open={subjectOpen} onOpenChange={setSubjectOpen}>
-              <DialogTrigger asChild>
-                <Button size="sm" className="gap-1.5" disabled={classes.length === 0}>
+              <DialogTrigger render={<Button size="sm" className="gap-1.5" disabled={classes.length === 0} />}>
                   <Plus className="w-4 h-4" />
                   New Subject
-                </Button>
               </DialogTrigger>
               <DialogContent className="max-w-lg">
                 <DialogHeader>
@@ -1105,7 +1095,7 @@ export function AcademicClient({
                     </Label>
                     <Select
                       value={subjectForm.class_id}
-                      onValueChange={(v) => setSubjectForm((f) => ({ ...f, class_id: v }))}
+                      onValueChange={(v) => setSubjectForm((f) => ({ ...f, class_id: v ?? '' }))}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="Select class…" />
@@ -1126,7 +1116,7 @@ export function AcademicClient({
                     <Label>Subject Type</Label>
                     <Select
                       value={subjectForm.subject_type}
-                      onValueChange={(v) => setSubjectForm((f) => ({ ...f, subject_type: v }))}
+                      onValueChange={(v) => setSubjectForm((f) => ({ ...f, subject_type: v || 'kitab' }))}
                     >
                       <SelectTrigger>
                         <SelectValue />

@@ -333,7 +333,7 @@ export class PDFGenerator {
   }
 
   output(type: 'blob' | 'bloburl' | 'datauristring' | 'datauri' = 'blob') {
-    return this.doc.output(type)
+    return (this.doc as any).output(type)
   }
 }
 

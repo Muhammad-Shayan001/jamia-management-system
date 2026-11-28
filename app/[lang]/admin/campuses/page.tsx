@@ -11,17 +11,22 @@ export default async function CampusesPage({
   const { lang } = await params
   const supabase = await createClient()
 
-  const { data: user } = await supabase.auth.getUser()
-  if (!user.user) {
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (userError) throw userError
+  if (!user) {
     redirect(`/${lang}/login`)
   }
 
-  // Get institution_id for this admin
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
     .select('institution_id, role')
-    .eq('id', user.user.id)
+    .eq('id', user.id)
     .single()
+
+  if (profileError) throw profileError
+  if (!['admin', 'nazim'].includes(profile.role)) {
+    redirect(`/${lang}/login?error=unauthorized`)
+  }
 
   if (!profile?.institution_id) {
     return (
@@ -34,11 +39,13 @@ export default async function CampusesPage({
   }
 
   // Fetch campuses for their institution
-  const { data: campuses } = await supabase
+  const { data: campuses, error: campusesError } = await supabase
     .from('campuses')
     .select('*')
     .eq('institution_id', profile.institution_id)
     .order('created_at', { ascending: false })
+
+  if (campusesError) throw campusesError
 
   return (
     <div className="space-y-6">
@@ -50,9 +57,8 @@ export default async function CampusesPage({
       </div>
 
       <CampusesClient 
-        initialData={campuses || []} 
+        initialData={campuses}
         institutionId={profile.institution_id}
-        lang={lang} 
       />
     </div>
   )

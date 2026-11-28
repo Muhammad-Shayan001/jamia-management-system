@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { redirect } from 'next/navigation'
 import AdminTimetableManager from './AdminTimetableManager'
 
@@ -9,22 +10,22 @@ export default async function AdminTimetablePage({ params }: { params: Promise<{
   const { data: user } = await supabase.auth.getUser()
   if (!user.user) redirect(`/${lang}/login`)
 
-  const { data: profile } = await supabase
+  const adminClient = createAdminClient()
+
+  const { data: profile } = await (adminClient
     .from('profiles')
     .select('institution_id')
     .eq('id', user.user.id)
-    .single()
+    .single()) as any
 
-  if (!profile?.institution_id) {
-    return <div className="p-8 text-center text-red-500">No institution assigned.</div>
-  }
+  const institutionId = profile?.institution_id || ''
 
   // Fetch all required data for timetable
   const [classesRes, subjectsRes, teachersRes, timetableRes] = await Promise.all([
-    supabase.from('classes').select('*').eq('institution_id', profile.institution_id).order('level'),
-    supabase.from('subjects').select('*').eq('institution_id', profile.institution_id),
-    supabase.from('teachers').select('*').eq('institution_id', profile.institution_id),
-    supabase.from('timetable').select('*').eq('institution_id', profile.institution_id)
+    adminClient.from('classes').select('*').eq('institution_id', institutionId).order('level'),
+    adminClient.from('subjects').select('*').eq('institution_id', institutionId),
+    adminClient.from('teachers').select('*').eq('institution_id', institutionId),
+    adminClient.from('timetable').select('*').eq('institution_id', institutionId)
   ])
 
   return (
@@ -38,7 +39,7 @@ export default async function AdminTimetablePage({ params }: { params: Promise<{
         subjects={subjectsRes.data || []}
         teachers={teachersRes.data || []}
         initialTimetable={timetableRes.data || []}
-        institutionId={profile.institution_id}
+        institutionId={institutionId}
         lang={lang} 
       />
     </div>

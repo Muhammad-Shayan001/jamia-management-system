@@ -35,8 +35,8 @@ export default function InstitutionsClient({
 
   const handleCreate = async () => {
     setLoading(true)
-    const { data, error } = await supabase
-      .from('institutions')
+    const { data, error } = await (supabase
+      .from('institutions') as any)
       .insert([{ 
         name: formData.name, 
         urdu_name: formData.urdu_name, 
@@ -76,12 +76,10 @@ export default function InstitutionsClient({
         </div>
 
         <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger asChild>
-            <Button className="w-full sm:w-auto gap-2">
-              <Plus className="h-4 w-4" />
-              Register New Jamia
-            </Button>
-          </DialogTrigger>
+          <Button onClick={() => setOpen(true)} className="w-full sm:w-auto gap-2">
+            <Plus className="h-4 w-4" />
+            Register New Jamia
+          </Button>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Register New Institution</DialogTitle>

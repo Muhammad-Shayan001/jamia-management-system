@@ -75,7 +75,14 @@ export default function UpdatePasswordForm({ lang }: { lang: string }) {
 
       setSuccess(true)
       // Sign out so they log in fresh with the new password
-      await supabase.auth.signOut()
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+      if (signOutError) {
+        console.error('Failed to sign out after password update.', {
+          code: signOutError.code,
+          status: signOutError.status,
+          message: signOutError.message,
+        })
+      }
     } catch (err: any) {
       setError(err?.message || (isUrdu ? 'پاس ورڈ اپ ڈیٹ کرنے میں ناکامی۔' : 'Failed to update password. Please try again.'))
     } finally {

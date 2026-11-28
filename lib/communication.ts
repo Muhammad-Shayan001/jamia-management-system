@@ -1,12 +1,16 @@
 import nodemailer from 'nodemailer'
 
-// Initialize Nodemailer Transport
+// Initialize Nodemailer Transport — credentials come exclusively from env vars.
+// Never fall back to hardcoded values in production.
+const smtpEmail = process.env.SMTP_EMAIL
+const smtpPassword = process.env.SMTP_APP_PASSWORD
+
 const transporter = nodemailer.createTransport({
   service: 'gmail',
   auth: {
-    user: process.env.SMTP_EMAIL || 'nizamiq001@gmail.com',
-    pass: process.env.SMTP_APP_PASSWORD || 'fomz mqcy ktqb kvcd'
-  }
+    user: smtpEmail,
+    pass: smtpPassword,
+  },
 })
 
 export async function sendEmail({
@@ -20,7 +24,7 @@ export async function sendEmail({
 }) {
   try {
     const info = await transporter.sendMail({
-      from: `"Jamia LMS" <${process.env.SMTP_EMAIL || 'nizamiq001@gmail.com'}>`,
+      from: `"Jamia LMS" <${smtpEmail}>`,
       to,
       subject,
       html

@@ -6,392 +6,283 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
+export type UserRole =
+  | 'super_admin'
+  | 'admin'
+  | 'nazim'
+  | 'teacher'
+  | 'student'
+  | 'parent'
+  | 'accountant'
+  | 'receptionist'
+
+type RowShape<T extends object> = T & Record<string, unknown>
+
+type TableDefinition<Row extends Record<string, unknown>> = {
+  Row: Row
+  Insert: Partial<Row>
+  Update: Partial<Row>
+  Relationships: []
+}
+
+type UnmodeledTable = TableDefinition<Record<string, unknown>>
+
+type ProfileRow = RowShape<{
+  id: string
+  role: UserRole
+  full_name_en: string
+  full_name_ur: string | null
+  phone: string | null
+  avatar_url: string | null
+  is_active: boolean | null
+  institution_id: string | null
+  created_at: string
+  updated_at: string
+}>
+
+type AcademicSessionRow = RowShape<{
+  id: string
+  institution_id: string | null
+  name: string
+  start_date: string
+  end_date: string
+  is_current: boolean | null
+  created_at: string
+}>
+
+type ProgramRow = RowShape<{
+  id: string
+  institution_id: string | null
+  name_en: string
+  name_ur: string | null
+  description: string | null
+  is_active: boolean | null
+  created_at: string
+}>
+
+type LevelRow = RowShape<{
+  id: string
+  institution_id: string | null
+  program_id: string | null
+  name_en: string
+  name_ur: string | null
+  order_index: number | null
+  is_active: boolean | null
+  created_at: string
+}>
+
+type ClassRow = RowShape<{
+  id: string
+  institution_id: string | null
+  campus_id: string | null
+  name_en: string
+  name_ur: string | null
+  level: number
+  level_id: string | null
+  session_id: string | null
+  section: string | null
+  capacity: number | null
+  created_at: string
+}>
+
+type SubjectRow = RowShape<{
+  id: string
+  institution_id: string | null
+  name_en: string
+  name_ur: string | null
+  class_id: string | null
+  code: string | null
+  subject_type: string | null
+  max_marks: number | null
+  passing_marks: number | null
+  exam_weight: number | null
+  is_active: boolean | null
+  created_at: string
+}>
+
+type TeacherRow = RowShape<{
+  id: string
+  profile_id: string | null
+  employee_number: string
+  name_en: string
+  name_ur: string | null
+  specialization: string | null
+  photo_url: string | null
+  hire_date: string | null
+  is_active: boolean | null
+  institution_id: string | null
+  created_at: string
+}>
+
+type ClassTeacherAssignmentRow = RowShape<{
+  id: string
+  class_id: string | null
+  teacher_id: string | null
+  subject_id: string | null
+  is_primary: boolean | null
+  session_id: string | null
+}>
+
+type ExamRow = RowShape<{
+  id: string
+  institution_id: string
+  campus_id: string | null
+  session_id: string | null
+  name_en: string
+  name_ur: string | null
+  exam_type: string
+  start_date: string
+  end_date: string
+  is_published: boolean | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}>
+
+type ExamSubjectRow = RowShape<{
+  id: string
+  exam_id: string
+  subject_id: string
+  class_id: string
+  exam_date: string | null
+  exam_time: string | null
+  duration_minutes: number | null
+  room: string | null
+  invigilator_id: string | null
+  total_marks: number
+  passing_marks: number
+  written_marks: number | null
+  oral_marks: number | null
+  practical_marks: number | null
+  created_at: string
+}>
+
+type MarkRow = RowShape<{
+  id: string
+  exam_subject_id: string
+  student_id: string
+  written_obtained: number | null
+  oral_obtained: number | null
+  practical_obtained: number | null
+  total_obtained: number | null
+  is_absent: boolean | null
+  entered_by: string | null
+  entered_at: string | null
+  updated_at: string | null
+}>
+
+type StudentRow = RowShape<{
+  id: string
+  profile_id: string | null
+  admission_number: string
+  name_en: string
+  name_ur: string
+  father_name_en: string
+  father_name_ur: string | null
+  cnic_or_bform: string | null
+  class_id: string | null
+  session_id: string | null
+  photo_url: string | null
+  guardian_phone: string | null
+  guardian_email: string | null
+  address: string | null
+  enrolled_at: string | null
+  is_active: boolean | null
+  institution_id: string | null
+  created_at: string
+}>
+
+type InstitutionRow = RowShape<{
+  id: string
+  name: string
+  urdu_name: string | null
+  logo_url: string | null
+  domain: string | null
+  status: string | null
+  plan_id: string | null
+  settings: Json | null
+  created_at: string
+  updated_at: string
+}>
+
+type CampusRow = RowShape<{
+  id: string
+  institution_id: string
+  name: string
+  address: string | null
+  contact_number: string | null
+  is_active: boolean | null
+  created_at: string | null
+  updated_at: string | null
+}>
+
+type CampusMembershipRow = RowShape<{
+  campus_id: string
+  profile_id: string
+  created_at: string
+}>
+
+type AnnouncementRow = RowShape<{
+  id: string
+  institution_id: string | null
+  title_en: string
+  title_ur: string | null
+  body_en: string | null
+  body_ur: string | null
+  target_roles: string[] | null
+  target_classes: string[] | null
+  send_whatsapp: boolean | null
+  send_email: boolean | null
+  published_at: string | null
+  created_by: string | null
+  created_at: string
+}>
+
+type DatabaseFunction = {
+  Args: Record<string, unknown>
+  Returns: unknown
+}
+
 export type Database = {
   public: {
     Tables: {
-      profiles: {
-        Row: {
-          id: string
-          role: 'admin' | 'teacher' | 'student' | 'parent'
-          full_name_en: string
-          full_name_ur: string | null
-          phone: string | null
-          avatar_url: string | null
-          is_active: boolean
-          totp_secret: string | null
-          totp_enabled: boolean
-          created_at: string
-          updated_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['profiles']['Row'], 'created_at' | 'updated_at'>
-        Update: Partial<Database['public']['Tables']['profiles']['Insert']>
-      }
-      sessions: {
-        Row: {
-          id: string
-          name: string
-          start_date: string
-          end_date: string
-          is_current: boolean
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['sessions']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['sessions']['Insert']>
-      }
-      classes: {
-        Row: {
-          id: string
-          name_en: string
-          name_ur: string | null
-          level: number
-          session_id: string
-          capacity: number
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['classes']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['classes']['Insert']>
-      }
-      subjects: {
-        Row: {
-          id: string
-          name_en: string
-          name_ur: string | null
-          class_id: string
-          is_active: boolean
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['subjects']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['subjects']['Insert']>
-      }
-      students: {
-        Row: {
-          id: string
-          profile_id: string | null
-          admission_number: string
-          name_en: string
-          name_ur: string
-          father_name_en: string
-          father_name_ur: string | null
-          cnic_or_bform: string | null
-          class_id: string | null
-          session_id: string | null
-          photo_url: string | null
-          guardian_phone: string | null
-          guardian_email: string | null
-          address: string | null
-          enrolled_at: string
-          is_active: boolean
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['students']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['students']['Insert']>
-      }
-      teachers: {
-        Row: {
-          id: string
-          profile_id: string | null
-          employee_number: string
-          name_en: string
-          name_ur: string | null
-          specialization: string | null
-          photo_url: string | null
-          hire_date: string | null
-          is_active: boolean
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['teachers']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['teachers']['Insert']>
-      }
-      class_teacher_assignments: {
-        Row: {
-          id: string
-          class_id: string
-          teacher_id: string
-          subject_id: string
-          is_primary: boolean
-          session_id: string
-        }
-        Insert: Omit<Database['public']['Tables']['class_teacher_assignments']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['class_teacher_assignments']['Insert']>
-      }
-      attendance: {
-        Row: {
-          id: string
-          student_id: string
-          class_id: string
-          subject_id: string
-          date: string
-          period: number
-          status: 'present' | 'absent' | 'late' | 'excused'
-          marked_by: string | null
-          scan_method: 'qr' | 'manual' | null
-          notes: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['attendance']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['attendance']['Insert']>
-      }
-      leave_requests: {
-        Row: {
-          id: string
-          student_id: string
-          requested_by: string | null
-          from_date: string
-          to_date: string
-          reason: string
-          status: 'pending' | 'approved' | 'rejected'
-          reviewed_by: string | null
-          reviewed_at: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['leave_requests']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['leave_requests']['Insert']>
-      }
-      exams: {
-        Row: {
-          id: string
-          name_en: string
-          name_ur: string | null
-          type: 'maahana' | 'nisf_saal' | 'sanawi' | 'dawra' | 'quiz'
-          class_id: string
-          session_id: string
-          exam_date: string | null
-          total_marks: number
-          passing_marks: number
-          created_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['exams']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['exams']['Insert']>
-      }
-      grade_boundaries: {
-        Row: {
-          id: string
-          grade: string
-          min_percent: number
-          max_percent: number
-          label_en: string | null
-          label_ur: string | null
-        }
-        Insert: Omit<Database['public']['Tables']['grade_boundaries']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['grade_boundaries']['Insert']>
-      }
-      results: {
-        Row: {
-          id: string
-          student_id: string
-          exam_id: string
-          subject_id: string
-          marks_obtained: number | null
-          is_absent: boolean
-          grade: string | null
-          remarks: string | null
-          entered_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['results']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['results']['Insert']>
-      }
-      syllabus: {
-        Row: {
-          id: string
-          subject_id: string
-          class_id: string
-          session_id: string
-          title_en: string
-          title_ur: string | null
-          file_url: string | null
-          created_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['syllabus']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['syllabus']['Insert']>
-      }
-      syllabus_topics: {
-        Row: {
-          id: string
-          syllabus_id: string
-          topic_en: string
-          topic_ur: string | null
-          order_index: number
-          is_covered: boolean
-          covered_at: string | null
-          covered_by: string | null
-        }
-        Insert: Omit<Database['public']['Tables']['syllabus_topics']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['syllabus_topics']['Insert']>
-      }
-      quizzes: {
-        Row: {
-          id: string
-          exam_id: string
-          title: string
-          time_limit: number | null
-          is_published: boolean
-          created_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['quizzes']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['quizzes']['Insert']>
-      }
-      quiz_questions: {
-        Row: {
-          id: string
-          quiz_id: string
-          question_text: string
-          options: Json
-          marks: number
-          order_index: number
-        }
-        Insert: Omit<Database['public']['Tables']['quiz_questions']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['quiz_questions']['Insert']>
-      }
-      quiz_attempts: {
-        Row: {
-          id: string
-          quiz_id: string
-          student_id: string
-          answers: Json | null
-          score: number | null
-          started_at: string | null
-          submitted_at: string | null
-        }
-        Insert: Omit<Database['public']['Tables']['quiz_attempts']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['quiz_attempts']['Insert']>
-      }
-      hifz_progress: {
-        Row: {
-          id: string
-          student_id: string
-          juz_number: number
-          surah_from: string | null
-          surah_to: string | null
-          status: 'not_started' | 'in_progress' | 'completed' | 'revised'
-          completed_at: string | null
-          teacher_id: string | null
-          notes: string | null
-          session_id: string
-        }
-        Insert: Omit<Database['public']['Tables']['hifz_progress']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['hifz_progress']['Insert']>
-      }
-      fee_structures: {
-        Row: {
-          id: string
-          class_id: string
-          session_id: string
-          fee_head: 'tuition' | 'admission' | 'exam' | 'hostel' | 'library' | 'other'
-          amount: number
-          frequency: 'monthly' | 'term' | 'annual' | 'one_time'
-          due_day: number
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['fee_structures']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['fee_structures']['Insert']>
-      }
-      fee_vouchers: {
-        Row: {
-          id: string
-          voucher_number: string
-          student_id: string
-          fee_structure_id: string | null
-          month_year: string | null
-          amount: number
-          due_date: string
-          paid_at: string | null
-          payment_method: 'online' | 'cash' | 'bank_transfer' | 'jazzcash' | 'easypaisa' | null
-          payment_ref: string | null
-          receipt_url: string | null
-          status: 'unpaid' | 'paid' | 'overdue' | 'waived'
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['fee_vouchers']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['fee_vouchers']['Insert']>
-      }
-      announcements: {
-        Row: {
-          id: string
-          title_en: string
-          title_ur: string | null
-          body_en: string | null
-          body_ur: string | null
-          target_roles: string[] | null
-          target_classes: string[] | null
-          send_whatsapp: boolean
-          send_email: boolean
-          published_at: string | null
-          created_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['announcements']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['announcements']['Insert']>
-      }
-      timetable: {
-        Row: {
-          id: string
-          class_id: string
-          subject_id: string
-          teacher_id: string
-          day_of_week: number
-          period: number
-          start_time: string
-          end_time: string
-          session_id: string
-        }
-        Insert: Omit<Database['public']['Tables']['timetable']['Row'], 'id'>
-        Update: Partial<Database['public']['Tables']['timetable']['Insert']>
-      }
-      documents: {
-        Row: {
-          id: string
-          student_id: string
-          doc_type: 'admission_form' | 'certificate' | 'id_card' | 'other' | null
-          name: string
-          file_url: string
-          uploaded_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['documents']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['documents']['Insert']>
-      }
-      donations: {
-        Row: {
-          id: string
-          donor_name: string | null
-          amount: number
-          purpose: 'zakat' | 'sadqa' | 'general' | null
-          date: string
-          receipt_num: string | null
-          notes: string | null
-          created_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['donations']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['donations']['Insert']>
-      }
-      expenses: {
-        Row: {
-          id: string
-          category: 'salary' | 'utilities' | 'maintenance' | 'stationery' | 'other' | null
-          description: string
-          amount: number
-          date: string
-          receipt_url: string | null
-          created_by: string | null
-          created_at: string
-        }
-        Insert: Omit<Database['public']['Tables']['expenses']['Row'], 'id' | 'created_at'>
-        Update: Partial<Database['public']['Tables']['expenses']['Insert']>
-      }
+      [key: string]: UnmodeledTable
+      profiles: TableDefinition<ProfileRow>
+      sessions: TableDefinition<AcademicSessionRow>
+      programs: TableDefinition<ProgramRow>
+      levels: TableDefinition<LevelRow>
+      classes: TableDefinition<ClassRow>
+      subjects: TableDefinition<SubjectRow>
+      students: TableDefinition<StudentRow>
+      teachers: TableDefinition<TeacherRow>
+      class_teacher_assignments: TableDefinition<ClassTeacherAssignmentRow>
+      exams: TableDefinition<ExamRow>
+      exam_subjects: TableDefinition<ExamSubjectRow>
+      marks: TableDefinition<MarkRow>
+      institutions: TableDefinition<InstitutionRow>
+      campuses: TableDefinition<CampusRow>
+      campus_memberships: TableDefinition<CampusMembershipRow>
+      announcements: TableDefinition<AnnouncementRow>
     }
-    Views: {}
+    Views: Record<string, never>
     Functions: {
-      auth_role: { Args: {}; Returns: string }
-      is_admin: { Args: {}; Returns: boolean }
-      my_teacher_id: { Args: {}; Returns: string }
-      my_student_id: { Args: {}; Returns: string }
+      [key: string]: DatabaseFunction
+      auth_role: { Args: Record<string, never>; Returns: string | null }
+      is_admin: { Args: Record<string, never>; Returns: boolean }
+      is_super_admin: { Args: Record<string, never>; Returns: boolean }
+      is_accountant: { Args: Record<string, never>; Returns: boolean }
+      is_receptionist: { Args: Record<string, never>; Returns: boolean }
+      my_teacher_id: { Args: Record<string, never>; Returns: string | null }
+      my_student_id: { Args: Record<string, never>; Returns: string | null }
+      user_institution_id: { Args: Record<string, never>; Returns: string | null }
+      user_can_access_campus: { Args: { target_campus_id: string }; Returns: boolean }
+      user_can_manage_campus: { Args: { target_campus_id: string }; Returns: boolean }
+      user_can_assign_campus_member: {
+        Args: { target_campus_id: string; target_profile_id: string }
+        Returns: boolean
+      }
     }
-    Enums: {}
+    Enums: Record<string, string>
   }
 }
 
@@ -401,16 +292,10 @@ export type Session = Database['public']['Tables']['sessions']['Row']
 export type Class = Database['public']['Tables']['classes']['Row']
 export type Subject = Database['public']['Tables']['subjects']['Row']
 export type Student = Database['public']['Tables']['students']['Row']
-export type Teacher = Database['public']['Tables']['teachers']['Row']
-export type Attendance = Database['public']['Tables']['attendance']['Row']
-export type LeaveRequest = Database['public']['Tables']['leave_requests']['Row']
-export type Exam = Database['public']['Tables']['exams']['Row']
-export type Result = Database['public']['Tables']['results']['Row']
-export type FeeVoucher = Database['public']['Tables']['fee_vouchers']['Row']
-export type FeeStructure = Database['public']['Tables']['fee_structures']['Row']
 export type Announcement = Database['public']['Tables']['announcements']['Row']
+export type Campus = Database['public']['Tables']['campuses']['Row']
+export type CampusMembership = Database['public']['Tables']['campus_memberships']['Row']
 
-export type UserRole = Profile['role']
-export type AttendanceStatus = Attendance['status']
-export type VoucherStatus = FeeVoucher['status']
-export type ExamType = Exam['type']
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused'
+export type VoucherStatus = 'unpaid' | 'paid' | 'overdue' | 'waived' | 'partial' | 'cancelled'
+export type ExamType = string

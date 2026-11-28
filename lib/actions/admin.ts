@@ -3,13 +3,21 @@
 import { createClient } from '../supabase/server'
 import { createAdminClient } from '../supabase/admin'
 import { revalidatePath } from 'next/cache'
-
-const SUPER_ADMIN_EMAIL = (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || 'nizamiq001@gmail.com').toLowerCase()
+import { isUserRole } from '../auth/role-routing'
 
 async function requireSuperAdmin() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user || user.email?.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+  const { data: { user }, error: userError } = await supabase.auth.getUser()
+  if (userError) throw userError
+  if (!user) throw new Error('Unauthorized')
+
+  const { data: profile, error: profileError } = await supabase
+    .from('profiles')
+    .select('role, is_active')
+    .eq('id', user.id)
+    .maybeSingle()
+  if (profileError) throw profileError
+  if (!profile || profile.is_active !== true || !isUserRole(profile.role) || profile.role !== 'super_admin') {
     throw new Error('Unauthorized')
   }
   return { supabase, user }

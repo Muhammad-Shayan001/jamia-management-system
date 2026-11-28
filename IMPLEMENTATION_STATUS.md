@@ -3,6 +3,10 @@
 
 This document provides a comprehensive gap analysis between the Master Prompt requirements (94 points) and the current implementation status.
 
+> **Execution update — November 27, 2026:** The percentages and checkboxes in this historical analysis have not been re-audited and must not be treated as current verified completion. The current source of truth is the execution tracker in [`IMPLEMENTATION_ROADMAP.md`](./IMPLEMENTATION_ROADMAP.md). The detailed working prompt is [`MASTER_DEVELOPMENT_PROMPT.md`](./MASTER_DEVELOPMENT_PROMPT.md).
+>
+> Current verification: `npx tsc --noEmit --pretty false`, `npm run build`, and the focused role/session tests (7 tests) pass. Focused ESLint on the new role-routing, session, Proxy, and auth-callback files passes; linting modified legacy files still reports errors and warnings. Invalid or expired auth sessions now clear locally and route to login instead of returning a generic verification JSON error; logout uses local scope. Super Admin authorization requires an active database profile role rather than an email match, and unknown/inactive profiles fail closed. Migration `024_trusted_role_authority.sql` defines the database role authority and profile protections; it has not been applied or tested against PostgreSQL. The reported `42P17` (`infinite recursion detected in policy for relation "profiles"`) is consistent with the legacy `super_admin_full_access` policy from migration 005, which queries `profiles` from a `profiles` policy. Migration 024 drops that policy and explicitly makes its profile-check functions owned by `postgres`, but the affected database must run the migration before the fix can be verified. The callback rejects external/unsafe destinations. Migrations `021`–`023` also remain untested against Supabase; campus membership assignment UI and broader campus-level data isolation are outstanding. No product phase or database migration is declared complete by this update.
+
 ---
 
 ## ✅ COMPLETED MODULES (Estimated: 40% Complete)

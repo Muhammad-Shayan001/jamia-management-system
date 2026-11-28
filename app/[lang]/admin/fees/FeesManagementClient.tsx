@@ -76,26 +76,26 @@ export default function FeesManagementClient({
       }
 
       if (editingStructure) {
-        const { error } = await supabase
-          .from('fee_structures')
+        const { error } = await (supabase
+          .from('fee_structures') as any)
           .update(payload)
           .eq('id', editingStructure.id)
 
         if (error) throw error
         toast.success(isRtl ? 'فیس سٹرکچر اپ ڈیٹ ہو گیا' : 'Fee structure updated successfully')
       } else {
-        const { error } = await supabase.from('fee_structures').insert(payload)
+        const { error } = await (supabase.from('fee_structures') as any).insert([payload])
         if (error) throw error
         toast.success(isRtl ? 'فیس سٹرکچر بنایا گیا' : 'Fee structure created successfully')
       }
 
       // Refresh list
-      const { data } = await supabase
-        .from('fee_structures')
+      const { data } = await (supabase
+        .from('fee_structures') as any)
         .select('*, class:classes(name_en), level:levels(name_en)')
         .order('created_at', { ascending: false })
 
-      if (data) setFeeStructures(data)
+      if (data) setFeeStructures(data as any)
 
       setShowForm(false)
       setEditingStructure(null)
@@ -329,7 +329,7 @@ export default function FeesManagementClient({
               <div className="grid md:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>{isRtl ? 'کلاس (اختیاری)' : 'Applies to Class (Optional)'}</Label>
-                  <Select value={formData.applies_to_class_id} onValueChange={(val) => setFormData({ ...formData, applies_to_class_id: val })}>
+                  <Select value={formData.applies_to_class_id} onValueChange={(val) => setFormData({ ...formData, applies_to_class_id: val || '' })}>
                     <SelectTrigger>
                       <SelectValue placeholder={isRtl ? 'تمام کلاسیں' : 'All classes'} />
                     </SelectTrigger>
@@ -345,7 +345,7 @@ export default function FeesManagementClient({
 
                 <div className="space-y-2">
                   <Label>{isRtl ? 'درجہ (اختیاری)' : 'Applies to Level (Optional)'}</Label>
-                  <Select value={formData.applies_to_level_id} onValueChange={(val) => setFormData({ ...formData, applies_to_level_id: val })}>
+                  <Select value={formData.applies_to_level_id} onValueChange={(val) => setFormData({ ...formData, applies_to_level_id: val || '' })}>
                     <SelectTrigger>
                       <SelectValue placeholder={isRtl ? 'تمام درجے' : 'All levels'} />
                     </SelectTrigger>

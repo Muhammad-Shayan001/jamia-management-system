@@ -16,24 +16,26 @@ export async function markAttendance(params: MarkAttendanceParams) {
   // Get current authenticated user
   const {
     data: { user: caller },
+    error: userError,
   } = await supabase.auth.getUser()
 
+  if (userError) return { error: userError.message }
   if (!caller) {
     return { error: 'Not authenticated. Please log in.' }
   }
 
-  // Check if caller is super admin by email
-  const superAdminEmail = (process.env.NEXT_PUBLIC_SUPER_ADMIN_EMAIL || 'nizamiq001@gmail.com').toLowerCase()
-  const isSuperAdminEmail = caller.email?.toLowerCase() === superAdminEmail
-
-  // Fetch caller profile
-  const { data: callerProfile } = await (supabase
+  const { data: callerProfile, error: profileError } = await supabase
     .from('profiles')
-    .select('id, role')
+    .select('id, role, is_active')
     .eq('id', caller.id)
-    .single()) as any
+    .maybeSingle()
 
-  const callerRole = isSuperAdminEmail ? 'super_admin' : callerProfile?.role || 'student'
+  if (profileError) return { error: profileError.message }
+  if (!callerProfile || callerProfile.is_active !== true) {
+    return { error: 'Account is inactive or has no profile.' }
+  }
+
+  const callerRole = callerProfile.role
 
   const today = new Date().toISOString().split('T')[0]
   const status = params.status || 'present'

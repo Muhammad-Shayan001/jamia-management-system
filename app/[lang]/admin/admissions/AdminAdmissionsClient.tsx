@@ -16,8 +16,8 @@ export default function AdminAdmissionsClient({ initialData, lang }: { initialDa
   const supabase = createClient()
 
   const handleUpdateStatus = async (status: string) => {
-    const { error } = await supabase
-      .from('admissions')
+    const { error } = await (supabase
+      .from('admissions') as any)
       .update({ status })
       .eq('id', selected.id)
 
